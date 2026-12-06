@@ -49,8 +49,9 @@ jobs:
         id: check
         env:
           YT_COOKIES_FILE: cookies.txt
+          YTDLP_PIN: ${{ vars.YTDLP_PIN }}
         run: |
-          pip install -q -U --pre "yt-dlp[default]" requests
+          pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}" requests
           echo "run=$(python watcher.py should-run | tail -n1)" >> "$GITHUB_OUTPUT"
       - uses: denoland/setup-deno@v2
         if: steps.check.outputs.run == 'yes'
@@ -58,11 +59,15 @@ jobs:
           deno-version: v2.x
       - name: Install
         if: steps.check.outputs.run == 'yes'
+        env:
+          YTDLP_PIN: ${{ vars.YTDLP_PIN }}
         run: |
           # the runner's package list can be stale (old .deb removed -> 404): on failure refresh it and retry
           sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null; }
           pip install -q -r requirements.txt
-          pip install -q -U --pre "yt-dlp[default]"   # newest yt-dlp (incl. nightly): YouTube changes often
+          # newest yt-dlp (incl. nightly): YouTube changes often. If a new yt-dlp breaks the bot, set the
+          # repository variable YTDLP_PIN to the last working version (delete it to go back to the newest)
+          pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Watch
@@ -98,11 +103,15 @@ jobs:
         with:
           deno-version: v2.x
       - name: Install
+        env:
+          YTDLP_PIN: ${{ vars.YTDLP_PIN }}
         run: |
           # the runner's package list can be stale (old .deb removed -> 404): on failure refresh it and retry
           sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null; }
           pip install -q -r requirements.txt
-          pip install -q -U --pre "yt-dlp[default]"   # newest yt-dlp (incl. nightly): YouTube changes often
+          # newest yt-dlp (incl. nightly): YouTube changes often. If a new yt-dlp breaks the bot, set the
+          # repository variable YTDLP_PIN to the last working version (delete it to go back to the newest)
+          pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Optional YouTube cookies
@@ -131,11 +140,15 @@ jobs:
         with:
           deno-version: v2.x
       - name: Install
+        env:
+          YTDLP_PIN: ${{ vars.YTDLP_PIN }}
         run: |
           # the runner's package list can be stale (old .deb removed -> 404): on failure refresh it and retry
           sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1 > /dev/null; }
           pip install -q -r requirements.txt
-          pip install -q -U --pre "yt-dlp[default]"   # newest yt-dlp (incl. nightly): YouTube changes often
+          # newest yt-dlp (incl. nightly): YouTube changes often. If a new yt-dlp breaks the bot, set the
+          # repository variable YTDLP_PIN to the last working version (delete it to go back to the newest)
+          pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}"
       - name: Optional YouTube cookies
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
