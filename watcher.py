@@ -432,14 +432,22 @@ def get_live():
     # so also check the newest videos on the channel's live tab
     ids = recent_stream_ids(2)
     tab = []
+    answers = [info] if info else []
     for vid in ids:
         v = video_info(f"https://www.youtube.com/watch?v={vid}")
         if v and v.get("live_status") == "is_live":
             _note(f"live check: {seen}, but live tab -> live {vid} (using it)")
             return v
+        if v:
+            answers.append(v)
         tab.append(_status(v) if v else f"{vid} {_last_yt_error}")
     # one line, logged only when YouTube's answer changes, so a missed live can be explained afterwards
-    _note(f"live check: {seen}; live tab -> " + (", ".join(tab) if ids else "no answer"))
+    msg = f"live check: {seen}; live tab -> " + (", ".join(tab) if ids else "no answer")
+    # YouTube answered but gave no status (live / was_live / post_live) for any video: seen on 9/12 when the
+    # cookies had expired -- new cookies fixed it at once. Only a log line, nothing is posted to Discord.
+    if answers and not any(a.get("live_status") for a in answers):
+        msg += "\n  WARNING: no live status for any video -> the YouTube cookies (YT_COOKIES) have probably expired, make new ones"
+    _note(msg)
     return None
 
 
