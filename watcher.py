@@ -371,10 +371,21 @@ def _ytdlp_json(args):
         return subprocess.CompletedProcess(args, 1, "", "yt-dlp timed out (YouTube did not answer in 2 minutes)")
 
 
+_last_yt_error = ""  # why the last video_info() got no answer (shown by get_live's log line)
+
+
+def _short_error(err):
+    lines = [l.strip() for l in err.splitlines() if l.strip()]
+    errors = [l for l in lines if "ERROR" in l]
+    return ((errors or lines or ["no answer"])[-1])[:160]
+
+
 def video_info(url):
+    global _last_yt_error
     r = _ytdlp_json(["-J", "--skip-download", "--ignore-no-formats-error", url])
     if r.returncode != 0:
         err = r.stderr.strip()
+        _last_yt_error = _short_error(err)
         if "Sign in to confirm" in err or "HTTP Error 429" in err:
             warn_blocked(err)
         if "not currently live" not in err and "will begin" not in err:
@@ -383,13 +394,52 @@ def video_info(url):
     try:
         return json.loads(r.stdout)
     except ValueError:
+        _last_yt_error = "unreadable answer from yt-dlp"
         return None
+
+
+_live_note = None
+
+
+def _note(msg):
+    """Log what YouTube answered, but only when it changes (not every 3 minutes)."""
+    global _live_note
+    if msg != _live_note:
+        _live_note = msg
+        log(msg)
+
+
+def recent_stream_ids(n):
+    """The newest n videos on the channel's live tab (a second way to find a live besides /live)."""
+    r = _ytdlp_json(["-J", "--flat-playlist", "--playlist-items", f"1:{n}", CHANNEL + "/streams"])
+    try:
+        return [e["id"] for e in json.loads(r.stdout).get("entries") or [] if e.get("id")]
+    except (ValueError, AttributeError, TypeError):
+        return []
+
+
+def _status(info):
+    return f"{info.get('live_status') or 'unknown'} {info.get('id') or ''}".strip() if info else _last_yt_error
 
 
 def get_live():
     info = video_info(CHANNEL + "/live")
     if info and info.get("live_status") == "is_live":
+        _note(f"live check: /live -> live {info.get('id')}")
         return info
+    seen = "/live -> " + _status(info)
+    # backup: YouTube's /live sometimes says "not live" while the channel is live (missed 8/12 14:02 and 21:32),
+    # so also check the newest videos on the channel's live tab
+    ids = recent_stream_ids(2)
+    tab = []
+    for vid in ids:
+        v = video_info(f"https://www.youtube.com/watch?v={vid}")
+        if v and v.get("live_status") == "is_live":
+            _note(f"live check: {seen}, but live tab -> live {vid} (using it)")
+            return v
+        tab.append(_status(v) if v else f"{vid} {_last_yt_error}")
+    # one line, logged only when YouTube's answer changes, so a missed live can be explained afterwards
+    _note(f"live check: {seen}; live tab -> " + (", ".join(tab) if ids else "no answer"))
     return None
 
 
