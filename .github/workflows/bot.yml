@@ -45,6 +45,21 @@ jobs:
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: if [ -n "$YT_COOKIES" ]; then printf '%s' "$YT_COOKIES" > cookies.txt; fi
+      # YouTube blocks GitHub's own internet addresses ("Sign in to confirm you're not a bot", 10/12/26),
+      # so send this machine's internet through Cloudflare WARP (free) and YouTube sees a Cloudflare address.
+      # Set the repository variable WARP to 0 to turn it off. If WARP can't start, the bot runs without it.
+      - name: Cloudflare WARP (hide GitHub's address from YouTube)
+        if: vars.WARP != '0'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq cloudflare-warp > /dev/null
+          sudo warp-cli --accept-tos registration new
+          sudo warp-cli --accept-tos connect
+          for i in $(seq 1 30); do curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on' && break; sleep 2; done
+          curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(warp|colo)='   # warp=on = working
       - name: Quick check (live now or schedule window?)
         id: check
         env:
@@ -114,6 +129,21 @@ jobs:
           pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      # YouTube blocks GitHub's own internet addresses ("Sign in to confirm you're not a bot", 10/12/26),
+      # so send this machine's internet through Cloudflare WARP (free) and YouTube sees a Cloudflare address.
+      # Set the repository variable WARP to 0 to turn it off. If WARP can't start, the bot runs without it.
+      - name: Cloudflare WARP (hide GitHub's address from YouTube)
+        if: vars.WARP != '0'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq cloudflare-warp > /dev/null
+          sudo warp-cli --accept-tos registration new
+          sudo warp-cli --accept-tos connect
+          for i in $(seq 1 30); do curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on' && break; sleep 2; done
+          curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(warp|colo)='   # warp=on = working
       - name: Optional YouTube cookies
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
@@ -149,6 +179,21 @@ jobs:
           # newest yt-dlp (incl. nightly): YouTube changes often. If a new yt-dlp breaks the bot, set the
           # repository variable YTDLP_PIN to the last working version (delete it to go back to the newest)
           pip install -q -U --pre "yt-dlp[default]${YTDLP_PIN:+==$YTDLP_PIN}"
+      # YouTube blocks GitHub's own internet addresses ("Sign in to confirm you're not a bot", 10/12/26),
+      # so send this machine's internet through Cloudflare WARP (free) and YouTube sees a Cloudflare address.
+      # Set the repository variable WARP to 0 to turn it off. If WARP can't start, the bot runs without it.
+      - name: Cloudflare WARP (hide GitHub's address from YouTube)
+        if: vars.WARP != '0'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq cloudflare-warp > /dev/null
+          sudo warp-cli --accept-tos registration new
+          sudo warp-cli --accept-tos connect
+          for i in $(seq 1 30); do curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on' && break; sleep 2; done
+          curl -fsS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(warp|colo)='   # warp=on = working
       - name: Optional YouTube cookies
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
