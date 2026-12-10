@@ -427,6 +427,13 @@ def get_live():
     if info and info.get("live_status") == "is_live":
         _note(f"live check: /live -> live {info.get('id')}")
         return info
+    if info and info.get("id") and not info.get("live_status"):
+        # a cut-down answer without live status (seen on 9/12 when the cookies had expired; the 19:06 live
+        # was missed). /live only points at a video while the channel is live -- when it is not, YouTube
+        # answers "not currently live" instead -- so treat that video as live rather than miss the stream.
+        _note(f"live check: /live -> {info['id']} without live status -> treating it as live"
+              "\n  WARNING: no live status -> the YouTube cookies (YT_COOKIES) have probably expired, make new ones")
+        return info
     seen = "/live -> " + _status(info)
     # backup: YouTube's /live sometimes says "not live" while the channel is live (missed 8/12 14:02 and 21:32),
     # so also check the newest videos on the channel's live tab
@@ -463,7 +470,8 @@ def live_source(url, attempt=0):
         info = json.loads(r.stdout) if r.returncode == 0 else {}
     except ValueError:
         info = {}
-    if info and info.get("live_status") != "is_live":
+    if info and info.get("live_status") and info["live_status"] != "is_live":
+        # (no status at all = cut-down answer, not proof that it ended: try the link anyway)
         # the stream is over: its link now points at the recording, which grab_live must not read
         return None, f"stream is not live any more ({info.get('live_status')})"
     fmt = info if info.get("url") else (info.get("requested_formats") or [{}])[0]
@@ -790,8 +798,8 @@ def close_unseen_ends(skip_id=None):
         if not st or st.get("ended") or st.get("id") == skip_id:
             continue
         info = video_info(f"https://www.youtube.com/watch?v={st['id']}")
-        if not info or info.get("live_status") == "is_live":
-            continue  # still on (or YouTube did not answer): leave it for the watcher / next time
+        if not info or info.get("live_status") in ("is_live", None):
+            continue  # still on (or YouTube did not answer / gave no status): leave it for the watcher / next time
         st["ended"] = True
         _save(path, st)
         log("live ended while not watched -> closing", st["id"])
