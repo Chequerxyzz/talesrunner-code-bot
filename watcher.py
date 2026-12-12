@@ -422,12 +422,17 @@ def _status(info):
     return f"{info.get('live_status') or 'unknown'} {info.get('id') or ''}".strip() if info else _last_yt_error
 
 
-def get_live():
+def get_live(ask_again=True):
     info = video_info(CHANNEL + "/live")
     if info and info.get("live_status") == "is_live":
         _note(f"live check: /live -> live {info.get('id')}")
         return info
     if info and info.get("id") and not info.get("live_status"):
+        if ask_again:
+            # cut-down answers are often a one-off (11/12/26: gone again 20 minutes later), so ask once more
+            # before deciding anything
+            time.sleep(20)
+            return get_live(ask_again=False)
         # a cut-down answer without live status (seen on 9/12 when the cookies had expired; the 19:06 live
         # was missed). /live only points at a video while the channel is live -- when it is not, YouTube
         # answers "not currently live" instead -- so treat that video as live rather than miss the stream.
@@ -453,6 +458,10 @@ def get_live():
     # YouTube answered but gave no status (live / was_live / post_live) for any video: seen on 9/12 when the
     # cookies had expired -- new cookies fixed it at once. Only a log line, nothing is posted to Discord.
     if answers and not any(a.get("live_status") for a in answers):
+        if ask_again:  # same as above: ask once more before logging "unknown"
+            time.sleep(20)
+            return get_live(ask_again=False)
+        msg += " (same after asking again)"
         msg += "\n  WARNING: no live status for any video -> the YouTube cookies (YT_COOKIES) have probably expired, make new ones"
     _note(msg)
     return None
