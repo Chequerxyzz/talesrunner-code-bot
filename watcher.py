@@ -702,7 +702,7 @@ class Scan:
     def publish(self, code, path, offset, wrong=None):
         when = datetime.fromtimestamp(self.start_ts + offset, ICT)
         log(f"CODE {code}  at {when:%H:%M} (+{hms(offset)})" + (f"  (correcting {wrong})" if wrong else ""))
-        label = {"live": "🎁 โค้ดใหม่", "rescan": "🔁 โค้ดที่ตกหล่น (สแกนย้อนหลัง)", "test": "🧪 ทดสอบ"}[self.mode]
+        label = {"live": "📣 โค้ดใหม่จากไลฟ์!", "rescan": "🔁 โค้ดที่ตกหล่น (สแกนย้อนหลัง)", "test": "🧪 ทดสอบ"}[self.mode]
         if wrong:
             label = f"✏️ แก้ไข: โค้ดที่ส่งไปก่อนหน้า `{wrong}` อ่านผิด ที่ถูกคือ"
         if self.mode == "test":
@@ -733,10 +733,11 @@ class Scan:
         discord(content=f"{label}\n```\n{code}\n```",  # code box: one-click copy button on a computer
                 embed={"description": f"{stamp}นาทีที่ {hms(offset)} · [▶️ ดูช่วงนี้]({link})"
                                       f" · [🎁 เติมโค้ด]({REDEEM_URL})",
-                       "color": 0xF5A623},
+                       "color": 0x3498DB},  # blue side bar (user's choice 14/12/26; was orange 0xF5A623)
                 image=path)
-        # the code goes alone in its own message, so on a phone "long-press → Copy Text" copies just the code
-        discord(content=code)
+        # the code goes alone in its own message, so on a phone "long-press → Copy Text" copies just the code;
+        # `inline code` shows it in a grey box (tested on the user's phone 14/12/26: copies the code alone)
+        discord(content=f"`{code}`")
 
 
 def run_frames(url, scan, offset_fn, deadline, attempt=0):
