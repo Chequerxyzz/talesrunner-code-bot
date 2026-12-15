@@ -730,14 +730,14 @@ class Scan:
         # live posts arrive within a minute, so Discord's own timestamp already shows the time;
         # rescan/test posts come later, so they keep when the code was on screen
         stamp = "" if self.mode == "live" else f"🕒 {when:%d/%m %H:%M} น. · "
-        discord(content=f"{label}\n```\n{code}\n```",  # code box: one-click copy button on a computer
+        # `inline code` after the label: on a phone, tapping the grey box copies just the code;
+        # the code box below has a one-click copy button on a computer
+        # (user's choice 15/12/26: one message only, the separate code-only message was removed)
+        discord(content=f"{label} `{code}`\n```\n{code}\n```",
                 embed={"description": f"{stamp}นาทีที่ {hms(offset)} · [▶️ ดูช่วงนี้]({link})"
                                       f" · [🎁 เติมโค้ด]({REDEEM_URL})",
                        "color": 0x3498DB},  # blue side bar (user's choice 14/12/26; was orange 0xF5A623)
                 image=path)
-        # the code goes alone in its own message, so on a phone "long-press → Copy Text" copies just the code;
-        # `inline code` shows it in a grey box (tested on the user's phone 14/12/26: copies the code alone)
-        discord(content=f"`{code}`")
 
 
 def run_frames(url, scan, offset_fn, deadline, attempt=0):
