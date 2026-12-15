@@ -702,7 +702,7 @@ class Scan:
     def publish(self, code, path, offset, wrong=None):
         when = datetime.fromtimestamp(self.start_ts + offset, ICT)
         log(f"CODE {code}  at {when:%H:%M} (+{hms(offset)})" + (f"  (correcting {wrong})" if wrong else ""))
-        label = {"live": "📣 โค้ดใหม่จากไลฟ์!", "rescan": "🔁 โค้ดที่ตกหล่น (สแกนย้อนหลัง)", "test": "🧪 ทดสอบ"}[self.mode]
+        label = {"live": "📣 โค้ดใหม่", "rescan": "🔁 โค้ดที่ตกหล่น (สแกนย้อนหลัง)", "test": "🧪 ทดสอบ"}[self.mode]
         if wrong:
             label = f"✏️ แก้ไข: โค้ดที่ส่งไปก่อนหน้า `{wrong}` อ่านผิด ที่ถูกคือ"
         if self.mode == "test":
