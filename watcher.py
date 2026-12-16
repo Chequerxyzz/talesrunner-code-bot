@@ -293,7 +293,9 @@ def persist(msg):
 # ---------------------------------------------------------------- discord
 
 
-def discord(content=None, embed=None, image=None):
+def discord(content=None, embed=None, image=None, first_only=False):
+    """first_only=True: send only to the first webhook in DISCORD_WEBHOOK_URL (used for ⚠️/✅ bot-status
+    messages, user's choice 16/12/26); everything else goes to every webhook."""
     if not WEBHOOKS:
         log("[discord-dry-run]", content or "", json.dumps(embed, ensure_ascii=False) if embed else "")
         return
@@ -302,7 +304,7 @@ def discord(content=None, embed=None, image=None):
         if image:
             embed["image"] = {"url": "attachment://frame.jpg"}
         payload["embeds"] = [embed]
-    for n, hook in enumerate(WEBHOOKS, 1):
+    for n, hook in enumerate(WEBHOOKS[:1] if first_only else WEBHOOKS, 1):
         for _ in range(4):
             try:
                 if image and os.path.exists(image):
@@ -332,7 +334,7 @@ def recovered():
     global _warned_block
     if _warned_block:
         _warned_block = False
-        discord("✅ บอทกลับมาดูไลฟ์ได้แล้ว ไม่ต้องทำอะไรครับ")
+        discord("✅ บอทกลับมาดูไลฟ์ได้แล้ว ไม่ต้องทำอะไรครับ", first_only=True)
 
 
 def is_block(err):
@@ -346,6 +348,20 @@ def key_error(err):
     return "\n".join((important[-2:] + lines[-2:]) if important else lines[-4:])[-500:]
 
 
+def short_reason(err):
+    """One short line for Discord, e.g. "NeqVdTHkvvM: Sign in to confirm you're not a bot"."""
+    m = re.search(r"\] ([\w-]{11}): ([^.\n]+)", err)  # "[youtube] <video id>: <first sentence>"
+    if m:
+        line = f"{m.group(1)}: {m.group(2)}"
+    else:
+        lines = [l.strip() for l in err.splitlines() if l.strip()]
+        line = next((l for l in lines if is_block(l)), None) or \
+            next((l for l in lines if "ERROR" in l), lines[-1] if lines else "")
+        line = re.sub(r"^ERROR:\s*", "", line)
+    line = line.replace("’", "'").replace("`", "'")
+    return line[:100] + ("…" if len(line) > 100 else "")
+
+
 def warn_blocked(err):
     global _warned_block
     if _warned_block:
@@ -356,7 +372,10 @@ def warn_blocked(err):
                "ดูวิธีแก้ในหัวข้อ \"ถ้า YouTube บล็อก\" ใน README")
     else:
         msg = "⚠️ ดึงภาพไลฟ์ไม่ได้มาหลายนาทีแล้ว บอทกำลังลองใหม่เรื่อยๆ"
-    discord(msg + "\n```" + key_error(err) + "```")
+    # thin message (user's choice 16/12/26): one small grey line instead of the long error box;
+    # the full error is still in the GitHub log
+    reason = short_reason(err)
+    discord(msg + (f"\n-# {reason}" if reason else ""), first_only=True)
 
 
 # ---------------------------------------------------------------- youtube
