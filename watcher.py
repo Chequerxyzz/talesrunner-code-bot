@@ -45,6 +45,8 @@ LIVE_CHECK_NEAR = int(os.environ.get("LIVE_CHECK_NEAR", "180"))  # seconds betwe
 LIVE_CHECK = int(os.environ.get("LIVE_CHECK", "600"))           # seconds between checks at other times
 # evidence needed before posting: same spelling read cleanly in 2 frames (30 s), or ~8 frames of guessed reads
 THRESHOLD = float(os.environ.get("CODE_THRESHOLD", "4"))
+# two near-identical spellings both read confidently (e.g. G/Q): wait up to this many seconds for a clear winner
+CONTEST_WAIT = int(os.environ.get("CONTEST_WAIT", "90"))
 MIN_SCORE = float(os.environ.get("OCR_MIN_SCORE", "0.85"))  # OCR confidence needed for a full-weight read
 # Text that looks like a code but isn't (placeholder in the stream overlay template etc.).
 # More can be added one per line in state/blocked.txt
@@ -703,6 +705,14 @@ class Scan:
         if best_n < THRESHOLD or best not in self.sure:
             return
         if cl["posted"] is None:
+            # a near-identical spelling also read confidently (G/Q, 16/12/26: TART9N3G6M2T posted, Q was right)
+            # -> wait until one leads by THRESHOLD, the same rule as a correction; after CONTEST_WAIT seconds of
+            # no clear winner, post the leader anyway (a wrong one can still be corrected) so no code is lost
+            rival = max((n for k, n in cl["v"].items() if k != best and k in self.sure), default=0)
+            if best_n - rival < THRESHOLD:
+                cl.setdefault("contest_from", offset)
+                if offset - cl["contest_from"] < CONTEST_WAIT:
+                    return
             cl["posted"] = best
             self.publish(best, path, offset)
         elif best != cl["posted"] and best_n >= cl["v"][cl["posted"]] + THRESHOLD:
