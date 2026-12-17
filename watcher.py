@@ -47,6 +47,10 @@ LIVE_CHECK = int(os.environ.get("LIVE_CHECK", "600"))           # seconds betwee
 THRESHOLD = float(os.environ.get("CODE_THRESHOLD", "4"))
 # two near-identical spellings both read confidently (e.g. G/Q): wait up to this many seconds for a clear winner
 CONTEST_WAIT = int(os.environ.get("CONTEST_WAIT", "90"))
+# a letter OCR often mixes up in the last 8 characters (O/Q, G/Q, C/G, D/O): wait this many seconds from the
+# first sighting before posting, so the other spelling has time to be read (user's choice 17/12/26)
+SETTLE_WAIT = int(os.environ.get("SETTLE_WAIT", "45"))
+LOOKALIKE = set("OQGCD")
 MIN_SCORE = float(os.environ.get("OCR_MIN_SCORE", "0.85"))  # OCR confidence needed for a full-weight read
 # Text that looks like a code but isn't (placeholder in the stream overlay template etc.).
 # More can be added one per line in state/blocked.txt
@@ -692,7 +696,7 @@ class Scan:
                 self.sure.add(code)
             cl = next((c for c in self.clusters if any(hamming(code, k) <= 2 for k in c["v"])), None)
             if cl is None:
-                cl = {"v": Counter(), "posted": None}
+                cl = {"v": Counter(), "posted": None, "first": offset}
                 self.clusters.append(cl)
             cl["v"][code] += w
             self.decide(cl, path, offset)
@@ -705,6 +709,12 @@ class Scan:
         if best_n < THRESHOLD or best not in self.sure:
             return
         if cl["posted"] is None:
+            # a look-alike letter at a letter position of the last 8 characters (index 5, 7, 9, 11): the other
+            # spelling may not have been read yet (17/12/26: NORD2B7V5C8O posted 15 s in, Q was right)
+            # -> wait SETTLE_WAIT seconds from the first sighting so the check below can see it
+            if any(best[i] in LOOKALIKE for i in range(5, 12, 2)) and \
+                    offset - cl.get("first", offset) < SETTLE_WAIT:
+                return
             # a near-identical spelling also read confidently (G/Q, 16/12/26: TART9N3G6M2T posted, Q was right)
             # -> wait until one leads by THRESHOLD, the same rule as a correction; after CONTEST_WAIT seconds of
             # no clear winner, post the leader anyway (a wrong one can still be corrected) so no code is lost
