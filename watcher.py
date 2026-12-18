@@ -92,6 +92,13 @@ def in_window(now=None):
     return s <= m <= e if s <= e else (m >= s or m <= e)
 
 
+def secs_until_window(now=None):
+    """Seconds until WINDOW_START (Thai time), plus a few seconds so we wake up inside the window."""
+    now = now or datetime.now(ICT)
+    m = now.hour * 60 + now.minute + now.second / 60
+    return ((_mins(WINDOW_START) - m) % 1440) * 60 + 5
+
+
 def next_check_delay(now=None):
     """Seconds to wait before the next "is it live yet?" check: LIVE_CHECK_NEAR around scheduled start
     times, LIVE_CHECK otherwise -- but never sleeping past the start of the next "check often" period."""
@@ -299,6 +306,22 @@ def persist(msg):
 # ---------------------------------------------------------------- discord
 
 
+# seconds to wait before each new try when Discord answers "too many requests" (HTTP 429) without saying how long
+BUSY_WAITS = (5, 10, 20, 30, 30)
+
+
+def _retry_after(r):
+    """Seconds Discord asks us to wait, or 0 if its answer doesn't say (e.g. a Cloudflare web page)."""
+    try:
+        return float(r.json().get("retry_after") or 0)
+    except Exception:
+        pass
+    try:
+        return float(r.headers.get("Retry-After") or 0)
+    except Exception:
+        return 0
+
+
 def discord(content=None, embed=None, image=None, first_only=False):
     """first_only=True: send only to the first webhook in DISCORD_WEBHOOK_URL (used for ⚠️/✅ bot-status
     messages, user's choice 16/12/26); everything else goes to every webhook."""
@@ -311,7 +334,7 @@ def discord(content=None, embed=None, image=None, first_only=False):
             embed["image"] = {"url": "attachment://frame.jpg"}
         payload["embeds"] = [embed]
     for n, hook in enumerate(WEBHOOKS[:1] if first_only else WEBHOOKS, 1):
-        for _ in range(4):
+        for attempt in range(len(BUSY_WAITS) + 1):
             try:
                 if image and os.path.exists(image):
                     with open(image, "rb") as f:
@@ -320,7 +343,14 @@ def discord(content=None, embed=None, image=None, first_only=False):
                 else:
                     r = requests.post(hook, json=payload, timeout=30)
                 if r.status_code == 429:
-                    time.sleep(float(r.json().get("retry_after", 2)) + 0.5)
+                    if attempt == len(BUSY_WAITS):
+                        raise RuntimeError("still busy (HTTP 429)")
+                    # Discord's own limit says how long to wait; when Cloudflare limits the shared WARP
+                    # address it sends a web page instead (18/12/26: JSONDecodeError, 🔴 lost in room 1)
+                    # -> wait longer each time instead of giving up after 4 quick tries
+                    wait = min(_retry_after(r) or BUSY_WAITS[attempt], 60)
+                    log(f"discord: webhook #{n} busy (HTTP 429), trying again in {wait:.0f} s")
+                    time.sleep(wait + 0.5)
                     continue
                 if r.status_code in (401, 403, 404):
                     log(f"discord: webhook #{n} was deleted or is wrong (HTTP {r.status_code}), skipping it")
@@ -329,7 +359,10 @@ def discord(content=None, embed=None, image=None, first_only=False):
                 break
             except Exception as e:
                 log(f"discord error (webhook #{n}):", type(e).__name__)  # never log the URL itself
-                time.sleep(3)
+                if attempt < len(BUSY_WAITS):
+                    time.sleep(3)
+        else:
+            log(f"discord: GAVE UP on webhook #{n} -> this message did not arrive there")
 
 
 _warned_block = False
@@ -911,7 +944,9 @@ def scan_vod(info, mode, post, deadline):
 
 
 def cmd_should_run():
-    print("yes" if in_window() or get_live() else "no")
+    # always yes (user's choice 18/12/26): outside the schedule window the watcher just waits without
+    # asking YouTube, so every run keeps the chain going and GitHub's unreliable timer is only a backup
+    print("yes")
 
 
 def cmd_watch(max_minutes):
@@ -931,17 +966,17 @@ def cmd_watch(max_minutes):
             time.sleep(30)
             continue
         if not in_window():
-            log("nothing live and outside schedule window -> exit")
-            break
+            # off-hours: don't ask YouTube anything, just wait for the window to open (GitHub's timer
+            # skipped whole mornings on 17-18/12/26, so the bot no longer waits for it to start a run)
+            log("nothing live, outside schedule window -> waiting until", WINDOW_START, "without checking")
+            time.sleep(max(1, min(secs_until_window(), deadline - 60 - time.time())))
+            continue
         # often near scheduled start times, rarely otherwise; never sleep past the end of this run
         time.sleep(max(1, min(next_check_delay(), deadline - 60 - time.time())))
     else:
-        try:
-            more = in_window() or get_live()
-        except Exception:
-            more = True  # unsure -> better to start the next run than to stop watching
-        if more:
-            open(".continue", "w").close()  # tells the workflow to start the next run right away
+        # always hand over to a new run (watching all day, 18/12/26); a crash leaves no file and the
+        # GitHub timer starts the chain again
+        open(".continue", "w").close()  # tells the workflow to start the next run right away
     log("watch finished")
 
 
